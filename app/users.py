@@ -24,6 +24,8 @@ v = {
 _user_counter = 0
 
 
+
+
 def _next_user_id() -> int:
     """Generate the next auto-increment user id."""
     global _user_counter
@@ -63,6 +65,7 @@ def create_user(username: str, password: str, role: str = "user") -> Optional[Di
     return user
 
 
+
 def find_user_by_name(username: str) -> Optional[Dict]:
     """
     Find a user by their username.
@@ -79,6 +82,9 @@ def find_user_by_name(username: str) -> Optional[Dict]:
 
     return None
 
+
+# init an admin user
+create_user("admin", "admintestpassword", role="admin")
 
 def verify_user(username: str, password: str) -> Optional[Dict]:
     """
@@ -275,5 +281,6 @@ def reset() -> None:
     Clear all users from the database. Used by the system reset API.
     """
     global _user_counter
-    users_database.clear()
     _user_counter = 0
+    users_database.clear()
+    create_user("admin", "admintestpassword", role="admin")

@@ -30,7 +30,7 @@ v = {
     }
 """
 
-# Required fields as defined in Step1 documentation.
+# Required fields
 REQUIRED_FIELDS: List[str] = [
     "id",
     "title",
@@ -42,7 +42,7 @@ REQUIRED_FIELDS: List[str] = [
     "testcases",
 ]
 
-# Optional fields with their default values / default factories.
+# Optional fields
 OPTIONAL_FIELD_DEFAULTS: Dict[str, object] = {
     "hint": "",
     "source": "",
@@ -55,7 +55,7 @@ OPTIONAL_FIELD_DEFAULTS: Dict[str, object] = {
 }
 
 
-def validate_problem_fields(problem: Dict) -> Optional[str]:
+def validate_problem_fields(problem: Dict):
     """
     Validate that a problem dict contains all required fields
     with reasonable types.
@@ -63,9 +63,8 @@ def validate_problem_fields(problem: Dict) -> Optional[str]:
     Args:
         problem (Dict): The problem data to validate.
 
-    Returns:
-        Optional[str]: None if valid, otherwise an error message
-                       describing the missing/invalid field.
+    Raises:
+        HTTPException: If any required field is missing or has an invalid type.
     """
     if not isinstance(problem, dict):
         error_response(400, "invalid problem payload")
@@ -98,16 +97,6 @@ def fill_default_fields(problem: Dict) -> Dict:
     return problem
 
 
-# load problems from files
-os.makedirs(DIR, exist_ok=True)
-for file in os.listdir(DIR):
-    if not file.endswith(".json"):
-        continue
-    id = file.replace(".json", "")
-    with open(os.path.join(DIR, file), "r", encoding="utf-8") as f:
-        problem_database[id] = json.load(f)
-
-
 def create_problem(problem: Dict):
     """
     Put a new problem into database.
@@ -125,8 +114,6 @@ def create_problem(problem: Dict):
     fill_default_fields(problem)
 
     problem_database[problem["id"]] = problem
-    with open(os.path.join(DIR, f"{problem['id']}.json"), "w", encoding="utf-8") as f:
-        json.dump(problem, f, ensure_ascii=False, indent=4)
     return True
 
 
@@ -170,10 +157,6 @@ def delete_problem(problem_id: str):
     """
     if problem_id in problem_database:
         del problem_database[problem_id]
-        try:
-            os.remove(os.path.join(DIR, f"{problem_id}.json"))
-        except FileNotFoundError:
-            pass
         return True
     else:
         return False

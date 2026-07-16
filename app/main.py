@@ -9,6 +9,7 @@ import app.problems as problems
 import app.users as users
 import app.auth as auth
 import app.submissions as submissions
+import app.languages as languages
 from app.responses import success_response, error_response
 
 app = FastAPI(
@@ -36,11 +37,6 @@ async def http_exception_handler(request: Request, exc: HTTPException):
             "data": None
         }
     )
-
-
-# init an admin user
-init_admin_id = users.create_user("admin", "admintestpassword", role="admin")
-
 
 
 # Step 1
@@ -85,19 +81,48 @@ async def get_problem(request: Request, problem_id: str, current_user: Dict = De
 # Step 2 & 3：
 
 @app.post("/api/submissions/")
-async def create_submission(request: Request):
-    error_response(501, "not implemented")
+async def create_submission(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+        
+        submissions.validate_submission_fields(body)
+        
+    problem_id = body.get("problem_id")
+    language = body.get("language")
+    code = body.get("code")
+    user_id = current_user["user_id"]
+    
+    problem = problems.get_problem(problem_id)
+    if problem is None:
+        error_response(404, "problem not found")
+        
+    if languages.is_in(language) is False:
+        error_response(404, "unsupported language")
+    
+    created_submission = submissions.create_submission(problem_id, language, code, user_id)
+        
+    return success_response(msg="success", data=created_submission)
+            
+    
+        
+    
 
 
 @app.get("/api/submissions/{submission_id}")
-async def get_submission(request: Request, submission_id: int):
-    error_response(501, "not implemented")
+async def get_submission(request: Request, submission_id: int, current_user: Dict = Depends(users.get_current_user)):
+    
+    
+    submission = submissions.get_submission(submission_id)
+    if submission is None:
+        error_response(404, "submission not found")
+    return success_response(data=submission)
 
 
 @app.get("/api/submissions/")
-async def get_submissions(request: Request):
-    error_response(501, "not implemented")
-
+async def get_submissions(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    return
 
 @app.put("/api/submissions/{submission_id}/rejudge")
 async def update_submission(request: Request, submission_id: int):
@@ -105,13 +130,21 @@ async def update_submission(request: Request, submission_id: int):
 
 
 @app.post("/api/languages/")
-async def create_language(request: Request):
-    error_response(501, "not implemented")
+async def create_language(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    languages.validate_language_fields(body)
+
+    ret = languages.create_language(body)
+    return success_response(msg="language registered", data=ret)
 
 
 @app.get("/api/languages/")
 async def get_languages(request: Request):
-    error_response(501, "not implemented")
+    return success_response(data=languages.get_languages())
 
 
 
@@ -255,3 +288,12 @@ async def get_users(
 @app.get("/api/submissions/{submission_id}/log")
 async def get_submission_log(request: Request, submission_id: int):
     error_response(501, "not implemented")
+
+
+# Step 6
+@app.post("/api/reset/")
+async def reset_system(request: Request, current_admin: Dict = Depends(users.require_admin)):
+    problems.reset()
+    users.reset()
+    languages.reset()
+    return success_response(msg="system reset successfully", data=None)
