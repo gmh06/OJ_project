@@ -1,11 +1,257 @@
-from fastapi import FastAPI
+from typing import Optional, Dict
+
+from fastapi import FastAPI, Request, Depends
+from fastapi.exceptions import HTTPException
+from fastapi.responses import JSONResponse
+from starlette.middleware.sessions import SessionMiddleware
+
+import app.problems as problems
+import app.users as users
+import app.auth as auth
+import app.submissions as submissions
+from app.responses import success_response, error_response
 
 app = FastAPI(
-    title="Simple OJ System - Student Template",
-    description="A simple online judge system for programming assignments",
+    title="OJ System - Muhao Ge",
+    description="A online judge system for programming assignments coded by Muhao Ge",
     version="1.0.0"
 )
 
-@app.get("/")
-async def welcome():
-    return "Welcome!"
+# Session middleware for authentication
+app.add_middleware(SessionMiddleware, secret_key="secret_key")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """
+    Convert HTTPException raised by auth dependencies (users.get_current_user /
+    users.require_admin) into the project-wide {code, msg, data} JSON format,
+    so that every API response (success or error) shares the same structure.
+    """
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": exc.status_code,
+            "msg": str(exc.detail),
+            "data": None
+        }
+    )
+
+
+# init an admin user
+init_admin_id = users.create_user("admin", "admintestpassword", role="admin")
+
+
+
+# Step 1
+
+@app.get("/api/problems/")
+async def get_problems(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    return success_response(data=problems.get_problems())
+
+
+@app.post("/api/problems/")
+async def create_problem(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    problems.validate_problem_fields(body)
+
+    if body["id"] in problems.problem_database:
+        error_response(409, "problem id already exists")
+
+    problems.create_problem(body)
+    return success_response(msg="add success", data={"id": body["id"]})
+
+
+@app.delete("/api/problems/{problem_id}")
+async def delete_problem(request: Request, problem_id: str, current_user: Dict = Depends(users.require_admin)):
+    
+    if not problems.delete_problem(problem_id):
+        error_response(404, "problem not found")
+    return success_response(msg="delete success", data={"id": problem_id})
+
+
+@app.get("/api/problems/{problem_id}")
+async def get_problem(request: Request, problem_id: str, current_user: Dict = Depends(users.get_current_user)):
+    problem = problems.get_problem(problem_id)
+    if problem is None:
+        error_response(404, "problem not found")
+    return success_response(data=problem)
+
+
+# Step 2 & 3：
+
+@app.post("/api/submissions/")
+async def create_submission(request: Request):
+    error_response(501, "not implemented")
+
+
+@app.get("/api/submissions/{submission_id}")
+async def get_submission(request: Request, submission_id: int):
+    error_response(501, "not implemented")
+
+
+@app.get("/api/submissions/")
+async def get_submissions(request: Request):
+    error_response(501, "not implemented")
+
+
+@app.put("/api/submissions/{submission_id}/rejudge")
+async def update_submission(request: Request, submission_id: int):
+    error_response(501, "not implemented")
+
+
+@app.post("/api/languages/")
+async def create_language(request: Request):
+    error_response(501, "not implemented")
+
+
+@app.get("/api/languages/")
+async def get_languages(request: Request):
+    error_response(501, "not implemented")
+
+
+
+# Step 4：用户管理 (User Management)
+
+
+@app.post("/api/auth/login")
+async def login(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    username = body.get("username")
+    password = body.get("password")
+
+    if not username or not password:
+        error_response(400, "missing fields")
+
+    user = users.verify_user(username, password)
+    if user is None:
+        error_response(401, "invalid username or password")
+
+    if user["role"] == "banned":
+        error_response(403, "user is banned")
+
+    request.session["user_id"] = user["user_id"]
+    request.session["username"] = user["username"]
+    request.session["role"] = user["role"]
+
+    return success_response(msg="login success", data={
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "role": user["role"],
+    })
+
+
+@app.post("/api/auth/logout")
+async def logout(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    request.session.clear()
+    return success_response(msg="logout success", data=None)
+
+
+@app.post("/api/users/admin")
+async def create_admin_account(request: Request, current_admin: Dict = Depends(users.require_admin)):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    username = body.get("username")
+    password = body.get("password")
+
+    if not username or not password or not isinstance(username, str) or not isinstance(password, str):
+        error_response(400, "missing fields")
+    if not (3 <= len(username) <= 40):
+        error_response(400, "username length must be between 3 and 40")
+    if len(password) < 6:
+        error_response(400, "password length must be at least 6")
+
+    new_admin = users.create_user(username, password, role="admin")
+
+    return success_response(data={
+        "user_id": new_admin["user_id"],
+        "username": new_admin["username"],
+    })
+
+
+@app.post("/api/users/")
+async def register(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    username = body.get("username")
+    password = body.get("password")
+
+    if not username or not password or not isinstance(username, str) or not isinstance(password, str):
+        error_response(400, "missing fields")
+    if not (3 <= len(username) <= 40):
+        error_response(400, "username length must be between 3 and 40")
+    if len(password) < 6:
+        error_response(400, "password length must be at least 6")
+
+    new_user = users.create_user(username, password, role="user")
+
+    return success_response(msg="register success", data=users.to_public_dict(new_user))
+
+
+@app.get("/api/users/{user_id}")
+async def get_user(request: Request, user_id: int, current_user: Dict = Depends(users.get_current_user)):
+    if current_user["user_id"] != user_id and current_user["role"] != "admin":
+        error_response(403, "forbidden")
+
+    target_user = users.get_user_by_id(user_id)
+    if target_user is None:
+        error_response(404, "user not found")
+
+    return success_response(data=users.to_public_dict(target_user))
+
+
+@app.put("/api/users/{user_id}/role")
+async def update_user_role(request: Request, user_id: int, current_admin: Dict = Depends(users.require_admin)):
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+
+    new_role = body.get("role")
+    if new_role not in ("user", "admin", "banned"):
+        error_response(400, "invalid role")
+
+    if users.get_user_by_id(user_id) is None:
+        error_response(404, "user not found")
+
+    users.update_user_role(user_id, new_role)
+    return success_response(msg="role updated", data={"user_id": user_id, "role": new_role})
+
+
+@app.get("/api/users/")
+async def get_users(
+    request: Request,
+    current_admin: Dict = Depends(users.require_admin),
+    page: Optional[int] = None,
+    page_size: Optional[int] = None,
+):
+    if page is not None and page_size is None:
+        error_response(400, "page_size is required when page is provided")
+
+    total, user_list = users.get_all_users(page, page_size)
+    return success_response(data={
+        "total": total,
+        "users": [users.to_public_dict(u) for u in user_list],
+    })
+
+
+# Step 5：评测日志（超出本次修改范围，保留占位以维持模块可运行）
+
+
+@app.get("/api/submissions/{submission_id}/log")
+async def get_submission_log(request: Request, submission_id: int):
+    error_response(501, "not implemented")
