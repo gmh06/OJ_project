@@ -12,6 +12,7 @@ import app.users as users
 import app.auth as auth
 import app.submissions as submissions
 import app.languages as languages
+import app.logs as logs
 from app.responses import success_response, error_response
 
 app = FastAPI(
@@ -306,8 +307,99 @@ async def get_users(
 # Step 5
 
 @app.get("/api/submissions/{submission_id}/log")
-async def get_submission_log(request: Request, submission_id: int):
-    error_response(501, "not implemented")
+async def get_submission_log(request: Request, submission_id: int, current_user: Dict = Depends(users.get_current_user)):
+    submission = submissions.get_submission(submission_id)
+    if submission is None:
+        error_response(404, "submission not found")
+    
+    problem = problems.get_problem(submission["problem_id"])
+    if current_user["role"] != "admin" and current_user["user_id"] != submission["user_id"] and not problem["public_cases"]:
+        logs.record_access_log(current_user["user_id"], submission["problem_id"], 403)
+        error_response(403, "forbidden")
+        
+    logs.record_access_log(current_user["user_id"], submission["problem_id"], 200)
+
+    return success_response(msg="success", data={
+        "details": submission["details"],
+        "score": submission["score"],
+        "counts": submission["counts"],
+    })
+    
+    
+@app.put("/api/problems/{problem_id}/log_visibility")
+async def update_problem_log_visibility(request: Request, problem_id: str, current_admin: Dict = Depends(users.require_admin)):
+    problem = problems.get_problem(problem_id)
+    if problem is None:
+        error_response(404, "problem not found")
+    
+    try:
+        body = await request.json()
+    except Exception:
+        error_response(400, "invalid json body")
+        
+    log_visibility = body.get("public_cases")
+    if log_visibility is None:
+        error_response(400, "missing fields")
+    
+    problem["public_cases"] = log_visibility
+    
+    return success_response(msg="log visibility updated", data={
+        "problem_id": problem_id,
+        "public_cases": log_visibility,
+    })
+    
+    
+@app.get("/api/logs/access/")
+async def get_access_logs(request: Request, current_admin: Dict = Depends(users.require_admin)):
+    """
+    Retrieve access audit logs with optional filters and pagination.
+
+    Query Parameters:
+        user_id: Filter logs by user ID
+        problem_id: Filter logs by problem ID
+        page: Page number (1-based)
+        page_size: Number of items per page
+
+    Returns:
+        Object containing total count and log entries.
+    """
+    user_id_str = request.query_params.get("user_id")
+    problem_id = request.query_params.get("problem_id")
+    page_str = request.query_params.get("page")
+    page_size_str = request.query_params.get("page_size")
+
+    # Convert user_id from string to int if provided
+    user_id = None
+    if user_id_str is not None:
+        try:
+            user_id = int(user_id_str)
+        except ValueError:
+            error_response(400, "invalid user_id format")
+
+    # Parse pagination parameters
+    page = None
+    page_size = None
+    if page_str is not None:
+        try:
+            page = int(page_str)
+        except ValueError:
+            error_response(400, "invalid page format")
+    if page_size_str is not None:
+        try:
+            page_size = int(page_size_str)
+        except ValueError:
+            error_response(400, "invalid page_size format")
+
+    # Validate pagination
+    if page is not None and page_size is None:
+        error_response(400, "page_size is required when page is provided")
+
+    total, logs_result = logs.get_access_logs(user_id=user_id, problem_id=problem_id, page=page, page_size=page_size)
+
+    return success_response(msg="success", data={
+        "total": total,
+        "logs": logs_result
+    })
 
 
 # Step 6
@@ -318,6 +410,7 @@ async def reset_system(request: Request, current_admin: Dict = Depends(users.req
     users.reset()
     languages.reset()
     submissions.reset()
+    logs.reset()
     
     request.session.clear()
     

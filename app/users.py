@@ -324,8 +324,8 @@ def import_users(user_list: List[Dict]) -> int:
             error_response(400, "invalid user_id")
         
         # Update counter if needed
-        if user_id >= _user_counter:
-            _user_counter = user_id + 1
+        if user_id > _user_counter:
+            _user_counter = user_id
         
         users_database[user_id] = user
         

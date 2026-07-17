@@ -384,8 +384,7 @@ def import_submissions(submission_list: List[Dict]) -> int:
             error_response(400, "invalid submission_id")
         
         # Update counter if needed
-        if submission_id >= _submission_counter:
-            _submission_counter = submission_id + 1
-        
+        if submission_id > _submission_counter:
+            _submission_counter = submission_id
+
         submission_database[submission_id] = submission
-    
