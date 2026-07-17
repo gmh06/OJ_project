@@ -85,7 +85,7 @@ def create_language(body: Dict) -> Dict:
         "name": name
     }
 
-
+# initialize default language
 create_language({
     "name": "python",
     "file_ext": ".py",

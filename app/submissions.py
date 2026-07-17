@@ -26,7 +26,7 @@ v = {
     "counts": int,
     "created_time": str,  # "YYYY-MM-DD HH:MM:SS"
     "judge_time": str,    # "YYYY-MM-DD HH:MM:SS"
-    "logs": List[Dict],   # 每个测试用例的日志
+    "details": List[Dict],   # 每个测试用例的日志
 }
 """
 _submission_counter = 0
@@ -92,7 +92,7 @@ def create_submission(problem_id: str, language: str, code: str, user_id: int) -
         "counts": 10 * len(problem.get("testcases", [])),
         "created_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "judge_time": None,
-        "logs": [],
+        "details": [],
     }
     
     users.increment_submit_count(user_id)
@@ -135,7 +135,7 @@ def judge_submission(submission_id: int) -> None:
     total_score = len(testcases) * 10
     submission["counts"] = total_score
     submission["score"] = 0
-    submission["logs"] = []
+    submission["details"] = []
     submission["status"] = "success"
     
     for i, testcase in enumerate(testcases):
@@ -157,7 +157,7 @@ def judge_submission(submission_id: int) -> None:
             if log_entry["result"] != "WA":
                 submission["status"] = "error"
         
-        submission["logs"].append(log_entry)
+        submission["details"].append(log_entry)
     
     submission["judge_time"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
@@ -336,13 +336,56 @@ def rejudge_submission(submission_id: int) -> bool:
     
     submission["status"] = "pending"
     submission["score"] = 0
-    submission["logs"] = []
+    submission["details"] = []
     submission["judge_time"] = None
     
     judge_submission(submission_id)
     return True
 
 def reset() -> None:
+    """
+    Clear all submissions from the database. Used by the system reset API.
+    """
     global _submission_counter
     _submission_counter = 0
     submission_database.clear()
+
+
+def import_submissions(submission_list: List[Dict]) -> int:
+    """
+    Import submissions from a list of submission dictionaries.
+    
+    Args:
+        submission_list (List[Dict]): List of submission data to import.
+        
+    Returns:
+        int: Number of submissions imported.
+        
+    Raises:
+        HTTPException: If submission data is invalid.
+    """
+    global _submission_counter
+    
+    submission_database.clear()
+    
+    required_fields = ["submission_id", "problem_id", "language", "code", "user_id"]
+    
+    for submission in submission_list:
+        # Validate required fields
+        if not isinstance(submission, dict):
+            error_response(400, "invalid submission data format")
+        
+        for field in required_fields:
+            if field not in submission:
+                error_response(400, f"missing field in submission data: {field}")
+        
+        submission_id = submission["submission_id"]
+        if not isinstance(submission_id, int) or submission_id <= 0:
+            error_response(400, "invalid submission_id")
+        
+        # Update counter if needed
+        if submission_id >= _submission_counter:
+            _submission_counter = submission_id + 1
+        
+        submission_database[submission_id] = submission
+    

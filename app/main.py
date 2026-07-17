@@ -1,9 +1,11 @@
 from typing import Optional, Dict
 import asyncio
-from fastapi import FastAPI, Request, Depends
+from fastapi import FastAPI, Request, Depends, UploadFile, File
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
+import json
+
 
 import app.problems as problems
 import app.users as users
@@ -100,10 +102,6 @@ async def create_submission(request: Request, current_user: Dict = Depends(users
         
     return success_response(msg="success", data=created_submission)
             
-    
-        
-    
-
 
 @app.get("/api/submissions/{submission_id}")
 async def get_submission(request: Request, submission_id: int, current_user: Dict = Depends(users.get_current_user)):
@@ -307,16 +305,79 @@ async def get_users(
 
 # Step 5
 
-
 @app.get("/api/submissions/{submission_id}/log")
 async def get_submission_log(request: Request, submission_id: int):
     error_response(501, "not implemented")
 
 
 # Step 6
+
 @app.post("/api/reset/")
 async def reset_system(request: Request, current_admin: Dict = Depends(users.require_admin)):
     problems.reset()
     users.reset()
     languages.reset()
+    submissions.reset()
+    
+    request.session.clear()
+    
     return success_response(msg="system reset successfully", data=None)
+
+
+@app.get("/api/export/")
+async def export_system(request: Request, current_admin: Dict = Depends(users.require_admin)):
+    system = {}
+    system["users"] = list(users.users_database.values())
+    system["problems"] = list(problems.problem_database.values())
+    system["submissions"] = list(submissions.submission_database.values())
+    return success_response(msg="success", data=system)
+    
+
+@app.post("/api/import/")
+async def import_system(request: Request, file: UploadFile = File(None), current_admin: Dict = Depends(users.require_admin)):
+    """
+    Import system data (users, problems, submissions).
+    
+    Args:
+        request: The HTTP request.
+        current_admin: The current admin user (from dependency).
+    
+    Returns:
+        Success response with import statistics.
+    """
+    if file is None:
+        try:
+            data = await request.json()
+        except Exception:
+            error_response(400, "invalid json body")
+    else:
+        if not file.filename.endswith(".json"):
+            error_response(400, "invalid file type")
+
+        try:        
+            content = await file.read()
+            data = json.loads(content.decode("utf-8"))
+        except Exception:
+            error_response(400, "invalid json content")
+        
+    # Validate required fields exist
+    if "users" not in data or "problems" not in data or "submissions" not in data:
+        error_response(400, "missing fields: users, problems, submissions are required")
+        
+    # Validate field types
+    if not isinstance(data["users"], list):
+        error_response(400, "users must be a list")
+    if not isinstance(data["problems"], list):
+        error_response(400, "problems must be a list")
+    if not isinstance(data["submissions"], list):
+        error_response(400, "submissions must be a list")
+        
+    import_users_data = data.get("users")
+    import_problems_data = data.get("problems")
+    import_submissions_data = data.get("submissions")
+
+    users.import_users(import_users_data)
+    problems.import_problems(import_problems_data)
+    submissions.import_submissions(import_submissions_data)
+    
+    return success_response(msg="import success", data=None)

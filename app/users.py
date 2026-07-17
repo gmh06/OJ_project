@@ -13,7 +13,7 @@ k = user_id (int)
 v = {
     "user_id": int,
     "username": str,
-    "password_hash": str,
+    "password": str,
     "role": str,        # "user" | "admin" | "banned"
     "join_time": str,   # "YYYY-MM-DD"
     "submit_count": int,
@@ -54,7 +54,7 @@ def create_user(username: str, password: str, role: str = "user") -> Optional[Di
     user = {
         "user_id": user_id,
         "username": username,
-        "password_hash": hash(password),
+        "password": hash(password),
         "role": role,
         "join_time": datetime.now().strftime("%Y-%m-%d"),
         "submit_count": 0,
@@ -102,7 +102,7 @@ def verify_user(username: str, password: str) -> Optional[Dict]:
     if user is None:
         return None
 
-    if user["password_hash"] != hash(password):
+    if user["password"] != hash(password):
         return None
 
     return user
@@ -284,3 +284,48 @@ def reset() -> None:
     _user_counter = 0
     users_database.clear()
     create_user("admin", "admintestpassword", role="admin")
+
+
+def import_users(user_list: List[Dict]) -> int:
+    """
+    Import users from a list of user dictionaries.
+    
+    Args:
+        user_list (List[Dict]): List of user data to import.
+        
+    Returns:
+        int: Number of users imported.
+        
+    Raises:
+        HTTPException: If user data is invalid.
+    """
+    global _user_counter
+    
+    reset()
+    
+    required_fields = ["user_id", "username", "password", "role"]
+    
+    for user in user_list:
+        # Validate required fields
+        if not isinstance(user, dict):
+            error_response(400, "invalid user data format")
+        
+        for field in required_fields:
+            if field not in user:
+                error_response(400, f"missing field in user data: {field}")
+        
+        user_id = user["user_id"]
+        if not isinstance(user_id, int):
+            try:
+                user_id = int(user_id)
+            except ValueError:
+                error_response(400, "invalid user_id")
+        if user_id <= 0:
+            error_response(400, "invalid user_id")
+        
+        # Update counter if needed
+        if user_id >= _user_counter:
+            _user_counter = user_id + 1
+        
+        users_database[user_id] = user
+        

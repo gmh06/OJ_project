@@ -3,8 +3,6 @@ import os
 from typing import Dict, List, Optional
 from app.responses import error_response
 
-DIR = "problems"
-
 problem_database = {}
 """
 k = problem_id
@@ -47,8 +45,8 @@ OPTIONAL_FIELD_DEFAULTS: Dict[str, object] = {
     "hint": "",
     "source": "",
     "tags": [],
-    "time_limit": 3.0,
-    "memory_limit": 128,
+    "time_limit": None,
+    "memory_limit": None,
     "author": "",
     "difficulty": "",
     "public_cases": False,
@@ -162,36 +160,42 @@ def delete_problem(problem_id: str):
         return False
 
 
-def set_log_visibility(problem_id: str, public_cases: bool):
-    """
-    Update the log visibility (public_cases) flag of a problem.
-
-    Args:
-        problem_id (str): The ID of the problem to update.
-        public_cases (bool): Whether the detailed logs should be public.
-
-    Returns:
-        bool: True if updated successfully, False if problem not found.
-    """
-    problem = problem_database.get(problem_id, None)
-    if problem is None:
-        return False
-
-    problem["public_cases"] = public_cases
-    with open(os.path.join(DIR, f"{problem_id}.json"), "w", encoding="utf-8") as f:
-        json.dump(problem, f, ensure_ascii=False, indent=4)
-    return True
-
-
 def reset():
     """
     Clear all problems from memory and disk. Used by the system reset API.
     """
     problem_database.clear()
-    if os.path.isdir(DIR):
-        for file in os.listdir(DIR):
-            if file.endswith(".json"):
-                try:
-                    os.remove(os.path.join(DIR, file))
-                except FileNotFoundError:
-                    pass
+
+
+def import_problems(problem_list: List[Dict]) -> int:
+    """
+    Import problems from a list of problem dictionaries.
+    
+    Args:
+        problem_list (List[Dict]): List of problem data to import.
+        
+    Returns:
+        int: Number of problems imported.
+        
+    Raises:
+        HTTPException: If problem data is invalid.
+    """    
+    problem_database.clear()
+    
+    for problem in problem_list:
+        # Validate required fields
+        if not isinstance(problem, dict):
+            error_response(400, "invalid problem data format")
+        
+        for field in REQUIRED_FIELDS:
+            if field not in problem:
+                error_response(400, f"missing field in problem data: {field}")
+        
+        problem_id = problem["id"]
+        if not isinstance(problem_id, str):
+            error_response(400, "problem id must be a string")
+        
+        # Fill optional fields with defaults
+        fill_default_fields(problem)
+        
+        problem_database[problem_id] = problem
