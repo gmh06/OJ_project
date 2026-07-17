@@ -1,5 +1,5 @@
 from typing import Optional, Dict
-
+import asyncio
 from fastapi import FastAPI, Request, Depends
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
@@ -78,7 +78,7 @@ async def get_problem(request: Request, problem_id: str, current_user: Dict = De
     return success_response(data=problem)
 
 
-# Step 2 & 3：
+# Step 2 & 3
 
 @app.post("/api/submissions/")
 async def create_submission(request: Request, current_user: Dict = Depends(users.get_current_user)):
@@ -87,21 +87,16 @@ async def create_submission(request: Request, current_user: Dict = Depends(users
     except Exception:
         error_response(400, "invalid json body")
         
-        submissions.validate_submission_fields(body)
+    submissions.validate_submission_fields(body)
         
     problem_id = body.get("problem_id")
     language = body.get("language")
     code = body.get("code")
     user_id = current_user["user_id"]
     
-    problem = problems.get_problem(problem_id)
-    if problem is None:
-        error_response(404, "problem not found")
-        
-    if languages.is_in(language) is False:
-        error_response(404, "unsupported language")
-    
     created_submission = submissions.create_submission(problem_id, language, code, user_id)
+    
+    asyncio.create_task(asyncio.to_thread(submissions.judge_submission, created_submission["submission_id"]))
         
     return success_response(msg="success", data=created_submission)
             
@@ -112,21 +107,49 @@ async def create_submission(request: Request, current_user: Dict = Depends(users
 
 @app.get("/api/submissions/{submission_id}")
 async def get_submission(request: Request, submission_id: int, current_user: Dict = Depends(users.get_current_user)):
-    
-    
     submission = submissions.get_submission(submission_id)
     if submission is None:
         error_response(404, "submission not found")
-    return success_response(data=submission)
+    
+    if current_user["role"] != "admin" and submission["user_id"] != current_user["user_id"]:
+        error_response(403, "forbidden")
+    
+    return success_response(msg="success", data={
+        "score": submission["score"],
+        "counts": submission["counts"],
+    })
 
 
 @app.get("/api/submissions/")
 async def get_submissions(request: Request, current_user: Dict = Depends(users.get_current_user)):
-    return
+    user_id_str = request.query_params.get("user_id")
+    problem_id = request.query_params.get("problem_id")
+    
+    if not user_id_str and not problem_id:
+        error_response(400, "missing user_id or problem_id")
+    
+    user_id = int(user_id_str) if user_id_str else None
+    
+    total, subs = submissions.get_submissions_by_filter(user_id, problem_id)
+    
+    return success_response(msg="success", data={
+        "total": total,
+        "submissions": subs
+    })
+
 
 @app.put("/api/submissions/{submission_id}/rejudge")
-async def update_submission(request: Request, submission_id: int):
-    error_response(501, "not implemented")
+async def rejudge_submission(request: Request, submission_id: int, current_admin: Dict = Depends(users.require_admin)):
+    submission = submissions.get_submission(submission_id)
+    if submission is None:
+        error_response(404, "submission not found")
+        
+    asyncio.create_task(asyncio.to_thread(submissions.judge_submission, submission_id))
+    
+    return success_response(msg="rejudge started", data={
+        "submission_id": submission_id,
+        "status": "pending"
+    })
 
 
 @app.post("/api/languages/")
@@ -148,7 +171,7 @@ async def get_languages(request: Request):
 
 
 
-# Step 4：用户管理 (User Management)
+# Step 4
 
 
 @app.post("/api/auth/login")
@@ -282,7 +305,7 @@ async def get_users(
     })
 
 
-# Step 5：评测日志（超出本次修改范围，保留占位以维持模块可运行）
+# Step 5
 
 
 @app.get("/api/submissions/{submission_id}/log")
