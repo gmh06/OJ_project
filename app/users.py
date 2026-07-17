@@ -4,7 +4,7 @@ from typing import Dict, List, Optional, Tuple
 from fastapi import Request
 from app.responses import error_response
 
-from app.auth import hash
+from app.auth import hash, verify
 
 users_database: Dict[int, Dict] = {}
 """
@@ -13,7 +13,8 @@ k = user_id (int)
 v = {
     "user_id": int,
     "username": str,
-    "password": str,
+    "password": str,  # hashed password
+    "salt": str,        # salt for password hashing
     "role": str,        # "user" | "admin" | "banned"
     "join_time": str,   # "YYYY-MM-DD"
     "submit_count": int,
@@ -51,10 +52,13 @@ def create_user(username: str, password: str, role: str = "user") -> Optional[Di
 
     user_id = _next_user_id()
 
+    salt, password_hash = hash(password)
+
     user = {
         "user_id": user_id,
         "username": username,
-        "password": hash(password),
+        "password": password_hash,
+        "salt": salt,
         "role": role,
         "join_time": datetime.now().strftime("%Y-%m-%d"),
         "submit_count": 0,
@@ -102,8 +106,14 @@ def verify_user(username: str, password: str) -> Optional[Dict]:
     if user is None:
         return None
 
-    if user["password"] != hash(password):
-        return None
+    # Verify using salt (support both old format and new format)
+    if "salt" in user and user["salt"]:
+        if not verify(password, user["salt"], user["password"]):
+            return None
+    else:
+        # Fallback for old format (unsalted hash)
+        if user["password"] != hash(password)[1]:
+            return None
 
     return user
 
@@ -301,8 +311,6 @@ def import_users(user_list: List[Dict]) -> int:
     """
     global _user_counter
     
-    reset()
-    
     required_fields = ["user_id", "username", "password", "role"]
     
     for user in user_list:
@@ -327,5 +335,14 @@ def import_users(user_list: List[Dict]) -> int:
         if user_id > _user_counter:
             _user_counter = user_id
         
-        users_database[user_id] = user
+        # Ensure user has required fields for new format
+        if "salt" not in user:
+            user["salt"] = ""
+        if "join_time" not in user:
+            user["join_time"] = datetime.now().strftime("%Y-%m-%d")
+        if "submit_count" not in user:
+            user["submit_count"] = 0
+        if "resolve_count" not in user:
+            user["resolve_count"] = 0
         
+        users_database[user_id] = user

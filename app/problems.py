@@ -1,6 +1,4 @@
-import json
-import os
-from typing import Dict, List, Optional
+from typing import Dict, List
 from app.responses import error_response
 
 problem_database = {}
@@ -180,7 +178,6 @@ def import_problems(problem_list: List[Dict]) -> int:
     Raises:
         HTTPException: If problem data is invalid.
     """    
-    problem_database.clear()
     
     for problem in problem_list:
         # Validate required fields

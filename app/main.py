@@ -1,5 +1,6 @@
 from typing import Optional, Dict
 import asyncio
+import uuid
 from fastapi import FastAPI, Request, Depends, UploadFile, File
 from fastapi.exceptions import HTTPException
 from fastapi.responses import JSONResponse
@@ -9,7 +10,6 @@ import json
 
 import app.problems as problems
 import app.users as users
-import app.auth as auth
 import app.submissions as submissions
 import app.languages as languages
 import app.logs as logs
@@ -23,6 +23,14 @@ app = FastAPI(
 
 # Session middleware for authentication
 app.add_middleware(SessionMiddleware, secret_key="secret_key")
+
+# Session store (server-side storage)
+session_store: Dict[str, Dict] = {}
+"""
+Server-side session storage.
+k = session_id (str, uuid4 hex)
+v = session data dict {"user_id": int, ...}
+"""
 
 
 @app.exception_handler(HTTPException)
@@ -193,6 +201,19 @@ async def login(request: Request):
     if user["role"] == "banned":
         error_response(403, "user is banned")
 
+    # Generate unique session ID using uuid4
+    session_id = uuid.uuid4().hex
+    
+    # Store session data in server-side storage
+    session_data = {
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "role": user["role"],
+    }
+    session_store[session_id] = session_data
+    
+    # Store session ID in the cookie-based session (for compatibility)
+    request.session["session_id"] = session_id
     request.session["user_id"] = user["user_id"]
     request.session["username"] = user["username"]
     request.session["role"] = user["role"]
@@ -206,6 +227,12 @@ async def login(request: Request):
 
 @app.post("/api/auth/logout")
 async def logout(request: Request, current_user: Dict = Depends(users.get_current_user)):
+    # Get session ID and clear from server-side storage
+    session_id = request.session.get("session_id")
+    if session_id and session_id in session_store:
+        del session_store[session_id]
+    
+    # Clear cookie-based session
     request.session.clear()
     return success_response(msg="logout success", data=None)
 
@@ -412,6 +439,10 @@ async def reset_system(request: Request, current_admin: Dict = Depends(users.req
     submissions.reset()
     logs.reset()
     
+    # Clear all server-side sessions
+    session_store.clear()
+    
+    # Clear cookie-based session
     request.session.clear()
     
     return success_response(msg="system reset successfully", data=None)

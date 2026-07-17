@@ -200,7 +200,7 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
             f.write(code)
             f.flush()
             temp_file = f.name
-    except Exception as e:
+    except Exception:
         result["status"] = "CE"
         return result
         
@@ -221,7 +221,7 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
             if compile_result.returncode != 0:
                 result["status"] = "CE"
                 return result
-        except Exception as e:
+        except Exception:
             result["status"] = "CE"
             return result
         
@@ -272,7 +272,7 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
     
     except subprocess.TimeoutExpired:
         result["status"] = "TLE"
-    except Exception as e:
+    except Exception:
         result["status"] = "UNK"
     finally:
         if temp_file and os.path.exists(temp_file):
@@ -365,8 +365,6 @@ def import_submissions(submission_list: List[Dict]) -> int:
         HTTPException: If submission data is invalid.
     """
     global _submission_counter
-    
-    submission_database.clear()
     
     required_fields = ["submission_id", "problem_id", "language", "code", "user_id"]
     
