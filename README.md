@@ -12,9 +12,20 @@
 
 ```
 .
-├── app/                    # 主应用代码
+├── app/                    # 后端应用代码（FastAPI）
 │   ├── __init__.py
-│   └── main.py            # FastAPI 应用入口
+│   ├── main.py            # FastAPI 应用入口
+│   ├── auth.py            # 密码哈希
+│   ├── users.py           # 用户管理
+│   ├── problems.py        # 题目管理
+│   ├── submissions.py     # 提交与评测
+│   ├── languages.py       # 语言配置
+│   ├── logs.py            # 访问日志
+│   └── responses.py       # 响应格式
+├── frontend/              # 前端应用代码（Streamlit）
+│   ├── __init__.py
+│   ├── api_client.py     # API 调用封装
+│   └── streamlit_app.py  # Streamlit 主页面
 ├── tests/                 # 测试用例
 │   ├── conftest.py        # pytest 配置
 │   ├── test_helpers.py    # 测试辅助函数
@@ -50,14 +61,34 @@ python -m pytest tests/test_api_problems.py::test_add_problem -v
 
 ## 如何启动应用
 
+### 启动后端（FastAPI）
+
 ```bash
 # 启动开发服务器
 uvicorn app.main:app --reload
 
 # 访问应用
 # http://localhost:8000 - 主页面
-# http://localhost:8000/docs - API 文档
+# http://localhost:8000/docs - API 文档（Swagger UI）
 ```
+
+### 启动前端（Streamlit）
+
+**注意：必须先启动后端！**
+
+```bash
+# 启动 Streamlit 前端（需另开一个终端窗口）
+streamlit run frontend/streamlit_app.py
+
+# 会自动打开浏览器
+# 访问 http://localhost:8501
+```
+
+### 默认测试账号
+
+| 用户名 | 密码 | 角色 |
+|--------|------|------|
+| admin | admintestpassword | 管理员 |
 
 ## CI/CD 说明
 
