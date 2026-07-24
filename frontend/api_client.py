@@ -1,5 +1,5 @@
 """
-API Client - 封装前端与后端的全部 HTTP 交互 (Adv2 任务3)。
+API Client - 封装前端与后端的全部 HTTP 交互。
 
 - 使用 requests.Session 自动保存/携带登录 Cookie，维持用户会话。
 - 每个方法返回统一的 (ok, payload) 元组：

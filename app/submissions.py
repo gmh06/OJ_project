@@ -10,6 +10,19 @@ import app.users as users
 import app.problems as problems
 import app.languages as languages
 
+# Docker 沙箱为可选功能，通过环境变量 OJ_USE_DOCKER=1 启用
+# 未启用时使用本地执行（适用于测试环境及无 Docker 的部署环境）
+try:
+    from app.sandbox import run_in_docker, is_docker_available
+    _SANDBOX_IMPORTED = True
+except ImportError:
+    _SANDBOX_IMPORTED = False
+
+_SANDBOX_ENABLED = (
+    _SANDBOX_IMPORTED
+    and os.environ.get("OJ_USE_DOCKER", "").lower() in ("1", "true", "yes")
+)
+
 
 submission_database = {}
 """
@@ -169,6 +182,8 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
     """
     Run the submission code.
 
+    Adv3: 优先使用 Docker 沙箱执行，Docker 不可用时回退到本地执行。
+
     Args:
         language_name (str): The programming language used.
         code (str): The source code submitted.
@@ -179,21 +194,53 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
     Returns:
         Dict: The execution result.
     """
-    result = {
-        "status": "AC",
-        "time": 0,
-        "memory": 0,
-    }
-    
     lang_config = languages.get_language(language_name)
     if not lang_config:
-        result["status"] = "CE"
-        return result
-    
+        return {"status": "CE", "time": 0, "memory": 0}
+
+    time_limit = problem.get("time_limit", lang_config.get("time_limit", 1.0))
+    memory_limit = problem.get("memory_limit", lang_config.get("memory_limit", 128))
+
+    # Adv3 Docker sandbox first, fallback to local on failure
+    if _SANDBOX_ENABLED and is_docker_available():
+        docker_result = run_in_docker(
+            code=code,
+            lang_config=lang_config,
+            input_data=input_data,
+            expected_output=expected_output,
+            time_limit=time_limit,
+            memory_limit=memory_limit,
+        )
+        # Only use Docker result if it actually ran (not UNK from infra issues)
+        if docker_result["status"] != "UNK":
+            return docker_result
+        # Docker failed (permission/image issue), fall through to local
+
+    # local fallback
+    return _run_code_local(code, lang_config, input_data, expected_output, time_limit, memory_limit)
+
+
+def _run_code_local(code: str, lang_config: Dict, input_data: str, expected_output: str,
+                   time_limit: float, memory_limit: int) -> Dict:
+    """
+    本地执行用户代码。
+
+    Args:
+        code (str): The source code submitted.
+        lang_config (Dict): Language configuration.
+        input_data (str): The input data.
+        expected_output (str): The expected output.
+        time_limit (float): Time limit in seconds.
+        memory_limit (int): Memory limit in MB.
+
+    Returns:
+        Dict: The execution result.
+    """
+    result = {"status": "AC", "time": 0, "memory": 0}
+
     temp_file = None
     exe_file = None
-    
-    
+
     file_ext = lang_config.get("file_ext", ".py")
     try:
         with tempfile.NamedTemporaryFile(mode='w', suffix=file_ext, delete=False) as f:
@@ -203,44 +250,37 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
     except Exception:
         result["status"] = "CE"
         return result
-        
+
     compile_cmd = lang_config.get("compile_cmd")
     if compile_cmd:
         exe_file = temp_file.replace(file_ext, "")
         compile_cmd = compile_cmd.replace("{src}", temp_file)
         compile_cmd = compile_cmd.replace("{exe}", exe_file)
-            
+
         try:
             compile_result = subprocess.run(
-                compile_cmd,
-                shell=True,
-                capture_output=True,
-                timeout=20
+                compile_cmd, shell=True, capture_output=True, timeout=20
             )
-            
             if compile_result.returncode != 0:
                 result["status"] = "CE"
                 return result
         except Exception:
             result["status"] = "CE"
             return result
-        
+
     run_cmd = lang_config.get("run_cmd")
     if not run_cmd:
         result["status"] = "CE"
         return result
-        
+
     if exe_file:
         run_cmd = run_cmd.replace("{exe}", exe_file)
     else:
         run_cmd = run_cmd.replace("{src}", temp_file)
-        
-    time_limit = problem.get("time_limit", lang_config.get("time_limit", 1.0))
-    memory_limit = problem.get("memory_limit", lang_config.get("memory_limit", 128))
+
     memory_limit_kb = int(memory_limit * 1024)
-    
     run_cmd = f"ulimit -v {memory_limit_kb}; timeout -s KILL --kill-after=0.1 {time_limit} {run_cmd}"
-    
+
     try:
         start_time = time.time()
         proc = subprocess.run(
@@ -251,11 +291,9 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
             shell=True,
             timeout=time_limit + 0.3,
         )
-        
         result["time"] = round(time.time() - start_time, 2)
-        
         output = proc.stdout.decode('utf-8')
-        
+
         if proc.returncode == 0:
             if output.strip() == expected_output.strip():
                 result["status"] = "AC"
@@ -269,7 +307,7 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
         else:
             result["status"] = "RE"
             result["error"] = proc.stderr.decode('utf-8')
-    
+
     except subprocess.TimeoutExpired:
         result["status"] = "TLE"
     except Exception:
@@ -279,7 +317,7 @@ def run_code(language_name: str, code: str, input_data: str, expected_output: st
             os.unlink(temp_file)
         if exe_file and os.path.exists(exe_file):
             os.unlink(exe_file)
-    
+
     return result
 
 

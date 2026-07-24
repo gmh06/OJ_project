@@ -12,3 +12,7 @@ requests>=2.31.0
 pytest>=7.4.0
 pytest-asyncio>=0.21.0
 httpx>=0.25.0
+
+# Docker sandbox
+# Requires Docker installed and running on the system
+docker>=5.0.0  # Docker SDK for Python

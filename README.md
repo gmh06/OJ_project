@@ -14,23 +14,25 @@
 .
 ├── app/                    # 后端应用代码（FastAPI）
 │   ├── __init__.py
-│   ├── main.py            # FastAPI 应用入口
-│   ├── auth.py            # 密码哈希
-│   ├── users.py           # 用户管理
-│   ├── problems.py        # 题目管理
-│   ├── submissions.py     # 提交与评测
-│   ├── languages.py       # 语言配置
-│   ├── logs.py            # 访问日志
-│   └── responses.py       # 响应格式
+│   ├── main.py            # FastAPI 应用入口与路由定义
+│   ├── auth.py            # 密码加盐哈希（SHA-256 + Salt）
+│   ├── users.py           # 用户管理（注册/登录/权限）
+│   ├── problems.py        # 题目管理（增删查/校验）
+│   ├── submissions.py     # 提交与评测（Docker 沙箱执行）
+│   ├── languages.py       # 语言配置（动态注册）
+│   ├── logs.py            # 访问日志（审计记录）
+│   ├── sandbox.py         # Docker 沙箱模块（Adv3）
+│   └── responses.py       # 统一响应格式 {code, msg, data}
 ├── frontend/              # 前端应用代码（Streamlit）
 │   ├── __init__.py
-│   ├── api_client.py     # API 调用封装
-│   └── streamlit_app.py  # Streamlit 主页面
+│   ├── api_client.py     # API 调用封装（24 个方法）
+│   └── streamlit_app.py  # Streamlit 主界面（7 个页面）
+├── docker/                # Docker 沙箱配置（Adv3）
+│   └── Dockerfile.sandbox # 沙箱镜像定义
 ├── tests/                 # 测试用例
 │   ├── conftest.py        # pytest 配置
 │   ├── test_helpers.py    # 测试辅助函数
-│   ├── test_api_*.py      # 各模块 API 测试
-│   └── ...
+│   └── test_api_*.py      # 各模块 API 测试
 ├── .gitlab-ci.yml         # CI/CD 配置
 ├── requirements.txt       # Python 依赖
 └── README.md             # 本文件
@@ -61,18 +63,32 @@ python -m pytest tests/test_api_problems.py::test_add_problem -v
 
 ## 如何启动应用
 
-### 启动后端（FastAPI）
+### 0. 构建沙箱镜像（仅需一次，需要 Docker）
 
 ```bash
-# 启动开发服务器
+# 构建 Docker 沙箱镜像（包含 Python 3 和 C++ 编译环境）
+docker build -t oj-sandbox:latest -f docker/Dockerfile.sandbox docker/
+```
+
+> **说明**：沙箱镜像用于在 Docker 容器中安全执行用户提交的代码。
+> Docker 沙箱为可选功能，默认使用本地执行模式。
+> 启用沙箱需设置环境变量 `OJ_USE_DOCKER=1`。
+
+### 1. 启动后端（FastAPI）
+
+```bash
+# 本地执行模式（默认，适用于开发/测试环境）
 uvicorn app.main:app --reload
+
+# Docker 沙箱模式（需先构建沙箱镜像）
+OJ_USE_DOCKER=1 uvicorn app.main:app --reload
 
 # 访问应用
 # http://localhost:8000 - 主页面
 # http://localhost:8000/docs - API 文档（Swagger UI）
 ```
 
-### 启动前端（Streamlit）
+### 2. 启动前端（Streamlit）
 
 **注意：必须先启动后端！**
 
@@ -84,11 +100,68 @@ streamlit run frontend/streamlit_app.py
 # 访问 http://localhost:8501
 ```
 
-### 默认测试账号
+### 3. 默认测试账号
 
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
 | admin | admintestpassword | 管理员 |
+
+## 语言运行命令配置
+
+系统支持动态注册编程语言，使用 `{src}` 和 `{exe}` 占位符：
+
+### 默认语言（系统启动自动注册）
+
+**Python**：
+```json
+{
+    "name": "python",
+    "file_ext": ".py",
+    "run_cmd": "python3 {src}",
+    "time_limit": 1.0,
+    "memory_limit": 128
+}
+```
+
+### 动态注册 C++ 语言
+
+在前端"语言管理"页面或通过 API 注册：
+```json
+{
+    "name": "cpp",
+    "file_ext": ".cpp",
+    "compile_cmd": "g++ {src} -o {exe}",
+    "run_cmd": "{exe}",
+    "time_limit": 1.0,
+    "memory_limit": 128
+}
+```
+
+### 运行命令工作方式
+
+**Docker 沙箱模式**（Linux + Docker 可用时）：
+- `{src}` → `/sandbox/main.py`（容器内路径）
+- `{exe}` → `/sandbox/main_exe`（容器内路径）
+- 宿主机临时目录挂载到容器 `/sandbox`，通过 Docker 参数限制资源
+
+**本地回退模式**（无 Docker 时）：
+- `{src}` → 宿主机临时文件路径
+- `{exe}` → 宿主机临时文件路径
+- 通过 `ulimit -v` 和 `timeout` 命令限制资源（仅 Linux 可用）
+
+## Docker 沙箱安全机制（Adv3）
+
+所有用户代码在 Docker 容器中执行，实现多重安全隔离：
+
+| 安全特性 | 实现方式 |
+|---------|---------|
+| 网络隔离 | `--network=none` |
+| 文件系统只读 | `--read-only` + `--tmpfs /tmp` |
+| 内存限制 | `--memory` + `--memory-swap` |
+| CPU 限制 | `--cpus=1.0` |
+| 进程数限制 | `--pids-limit 50` |
+| 时间限制 | 容器内 `timeout -s KILL` |
+| 命令过滤 | 10 个危险模式黑名单正则匹配 |
 
 ## CI/CD 说明
 

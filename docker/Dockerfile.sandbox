@@ -1,0 +1,28 @@
+# OJ Sandbox Docker Image
+# 包含 Python 3 和 C++ 编译环境，用于安全评测用户代码
+#
+# 构建方式：
+#   docker build -t oj-sandbox:latest -f docker/Dockerfile.sandbox docker/
+#
+# 安全特性：
+#   - 运行时通过 --network=none 禁用网络
+#   - 运行时通过 --read-only 只读文件系统
+#   - 运行时通过 --memory / --cpus 限制资源
+#   - 运行时通过 --pids-limit 限制进程数
+
+FROM docker.m.daocloud.io/library/python:3.10-slim
+
+# 安装 C++ 编译器和常用工具
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# 创建沙箱工作目录
+RUN mkdir -p /sandbox
+
+# 设置工作目录
+WORKDIR /sandbox
+
+# 默认命令
+CMD ["python3", "--version"]

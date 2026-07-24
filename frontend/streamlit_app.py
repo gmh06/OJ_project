@@ -1,5 +1,5 @@
 """
-Streamlit 前端 - Online Judge (Adv2：前端交互)
+Streamlit 前端 - Online Judge
 
 功能覆盖：
   - 用户登录/注册/登出 (Step4)
@@ -135,22 +135,22 @@ def show(ok, payload, ok_msg=None) -> bool:
 
 # 评测状态 -> (中文, 徽章类)
 STATUS_MAP = {
-    "accepted":      ("通过", "oj-badge-ac"),
-    "success":       ("通过", "oj-badge-ac"),
-    "AC":            ("通过", "oj-badge-ac"),
-    "wrong_answer":  ("答案错误", "oj-badge-wa"),
-    "WA":            ("答案错误", "oj-badge-wa"),
-    "time_limit":    ("超时", "oj-badge-tle"),
-    "TLE":           ("超时", "oj-badge-tle"),
-    "runtime_error": ("运行错误", "oj-badge-re"),
-    "RE":            ("运行错误", "oj-badge-re"),
-    "compile_error": ("编译错误", "oj-badge-ce"),
-    "CE":            ("编译错误", "oj-badge-ce"),
-    "system_error":  ("系统错误", "oj-badge-error"),
-    "error":         ("错误", "oj-badge-error"),
-    "UNK":           ("未知错误", "oj-badge-unk"),
-    "MLE":           ("内存超限", "oj-badge-mle"),
-    "pending":       ("评测中", "oj-badge-pending"),
+    "accepted":      ("SUCCESS", "oj-badge-ac"),
+    "success":       ("SUCCESS", "oj-badge-ac"),
+    "AC":            ("AC", "oj-badge-ac"),
+    "wrong_answer":  ("ERROR", "oj-badge-wa"),
+    "WA":            ("WA", "oj-badge-wa"),
+    "time_limit":    ("TLE", "oj-badge-tle"),
+    "TLE":           ("TLE", "oj-badge-tle"),
+    "runtime_error": ("RE", "oj-badge-re"),
+    "RE":            ("RE", "oj-badge-re"),
+    "compile_error": ("CE", "oj-badge-ce"),
+    "CE":            ("CE", "oj-badge-ce"),
+    "system_error":  ("system_error", "oj-badge-error"),
+    "error":         ("error", "oj-badge-error"),
+    "UNK":           ("UNK", "oj-badge-unk"),
+    "MLE":           ("MLE", "oj-badge-mle"),
+    "pending":       ("PENDING", "oj-badge-pending"),
 }
 
 
